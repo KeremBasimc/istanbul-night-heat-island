@@ -41,6 +41,7 @@ All inputs are open and accessed from code. Licences and access dates are record
 - **Proposed two-step fusion:**
   1. *Block correction (980 m):* a random forest learns where the MODIS night pattern differs from the ECOSTRESS block means (MODIS neighbourhood pattern, coast, elevation, time gap) and corrects the MODIS block values.
   2. *70 m anomaly:* a second random forest predicts each 70 m pixel's deviation from its block mean from vegetation, built-up, building height, elevation, distance to the sea and daytime heat storage; the re-centred anomaly is added to the corrected block value.
+  3. *Maps:* the corrected block values are spread with mass-preserving (pycnophylactic) smoothing (Tobler, 1979). Every block mean is kept, the error is unchanged on 51 nights, and the jumps at block edges are about halved.
 - **Benchmarks:** plain upsampling of MODIS, fixed spatial filters of MODIS (bilinear, 3×3 and 5×5 mean, Gaussian), TsHARP (Agam et al., 2007) and a Sentinel-2-only random forest.
 - **Validation:** 6-fold leave-nights-out against held-out ECOSTRESS nights, with the same folds for every method. Bias-removed RMSE, RMSE, MAE, bias (°C) and r, a paired bootstrap over nights, an ablation of predictor groups and the within-block skill at 70, 140 and 490 m.
 
@@ -89,6 +90,7 @@ docs/        project documents
 ## Key references
 
 - N. Agam et al., "A vegetation index based technique for spatial sharpening of thermal imagery," *Remote Sens. Environ.*, 107(4), 545–558, 2007. doi:10.1016/j.rse.2006.10.006
+- W. R. Tobler, "Smooth pycnophylactic interpolation for geographical regions," *J. Am. Stat. Assoc.*, 74(367), 519–530, 1979. doi:10.1080/01621459.1979.10481647
 - G. C. Hulley et al., "Validation and quality assessment of the ECOSTRESS level-2 land surface temperature and emissivity product," *IEEE TGRS*, 60, 2022. doi:10.1109/TGRS.2021.3079879
 - Z. Wan, "New refinements and validation of the collection-6 MODIS land-surface temperature/emissivity product," *Remote Sens. Environ.*, 140, 36–45, 2014. doi:10.1016/j.rse.2013.08.027
 - H. Çulpan, Ü. Şahin and G. Can, "A step to develop heat-health action plan: Assessing heat waves' impacts on mortality," *Atmosphere*, 13, 2126, 2022. doi:10.3390/atmos13122126

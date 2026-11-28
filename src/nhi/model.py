@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .downscale import block_mean, upsample
+from .downscale import block_mean, smooth_upsample, upsample
 
 # Static predictors (70 m), grouped for the ablation.
 STATIC_GROUPS = {
@@ -103,8 +103,13 @@ def make_model(seed: int = 0):
 
 
 def predict_night(model, layers: dict, names: list[str], modis_coarse: np.ndarray,
-                  land: np.ndarray) -> np.ndarray:
-    """Fine LST (degrees C): MODIS block value plus the re-centred predicted anomaly."""
+                  land: np.ndarray, smooth: float = 0.0) -> np.ndarray:
+    """Fine LST (degrees C): MODIS block value plus the re-centred predicted anomaly.
+
+    smooth > 0 spreads the block values with mass-preserving smoothing of that width
+    (fine pixels) instead of repeating them, which removes most block edges and keeps
+    every block mean (see downscale.smooth_upsample).
+    """
     X, _ = design_matrix(layers, names)
     ok = np.all(np.isfinite(X), axis=1) & land.ravel()
     anom = np.full(X.shape[0], np.nan, dtype="float32")
@@ -112,7 +117,8 @@ def predict_night(model, layers: dict, names: list[str], modis_coarse: np.ndarra
         anom[ok] = model.predict(X[ok])
     anom = anom.reshape(land.shape)
     anom = anom - upsample(block_mean(anom))          # block mean of the anomaly = 0
-    return upsample(modis_coarse) + anom
+    base = smooth_upsample(modis_coarse, sigma=smooth) if smooth > 0 else upsample(modis_coarse)
+    return base + anom
 
 
 def training_sample(layers: dict, names: list[str], y: np.ndarray, land: np.ndarray,
@@ -323,9 +329,15 @@ def fit_fusion(nights: list[dict], fine_names: list[str], block_cols: list[str],
     return bm, fm
 
 
-def predict_fusion(bm, fm, night: dict, fine_names: list[str], block_cols: list[str]) -> np.ndarray:
-    """70 m night LST for one night: corrected MODIS blocks plus the 70 m anomaly."""
+def predict_fusion(bm, fm, night: dict, fine_names: list[str], block_cols: list[str],
+                   smooth: float = 0.0) -> np.ndarray:
+    """70 m night LST for one night: corrected MODIS blocks plus the 70 m anomaly.
+
+    smooth=4.0 (280 m) is used for maps: on 51 nights it halves the jumps at block
+    edges and leaves the error unchanged (notebook 03, smoothing check).
+    """
     mc = night["modis_coarse"]
     t = block_table(night)
     mc_corr = mc + bm.predict(t[block_cols].fillna(-999).values).reshape(mc.shape)
-    return np.where(night["land"], predict_night(fm, night["layers"], fine_names, mc_corr, night["land"]), np.nan)
+    return np.where(night["land"], predict_night(fm, night["layers"], fine_names, mc_corr, night["land"],
+                                                 smooth=smooth), np.nan)

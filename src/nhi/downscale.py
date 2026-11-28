@@ -28,6 +28,40 @@ def block_mean(fine: np.ndarray, factor: int = FACTOR) -> np.ndarray:
         return np.nanmean(blocks, axis=(1, 3))
 
 
+def _fill_nan_blocks(coarse: np.ndarray) -> np.ndarray:
+    """Fill missing coarse pixels from their neighbours (only used to smooth across the coast)."""
+    from scipy import ndimage
+
+    c = np.asarray(coarse, dtype="float64").copy()
+    for _ in range(20):
+        ok = np.isfinite(c)
+        if ok.all():
+            break
+        s = ndimage.uniform_filter(np.where(ok, c, 0.0), 3)
+        w = ndimage.uniform_filter(ok.astype("float64"), 3)
+        c = np.where(ok, c, np.where(w > 1e-6, s / np.maximum(w, 1e-9), np.nan))
+    return np.where(np.isfinite(c), c, np.nanmean(c))
+
+
+def smooth_upsample(coarse: np.ndarray, factor: int = FACTOR, sigma: float = 4.0,
+                    iters: int = 40) -> np.ndarray:
+    """Mass-preserving (pycnophylactic) upsampling (Tobler 1979).
+
+    Returns a smooth fine surface whose mean over every valid coarse pixel equals
+    that pixel's value, so it removes the block edges of `upsample` without
+    changing any block mean. `sigma` is the Gaussian width in fine pixels.
+    """
+    from scipy import ndimage
+
+    valid = np.isfinite(coarse)
+    cf = _fill_nan_blocks(coarse)
+    fine = upsample(cf, factor)
+    for _ in range(iters):
+        fine = ndimage.gaussian_filter(fine, sigma, mode="nearest")
+        fine = fine + upsample(np.where(valid, cf - block_mean(fine, factor), 0.0), factor)
+    return fine
+
+
 def fractional_cover(ndvi: np.ndarray, ndvi_min: float, ndvi_max: float) -> np.ndarray:
     """Vegetation fraction as used in TsHARP (Agam et al. 2007)."""
     scaled = np.clip((ndvi_max - ndvi) / (ndvi_max - ndvi_min), 0, 1)
