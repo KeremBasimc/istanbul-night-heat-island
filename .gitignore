@@ -1,6 +1,7 @@
 # Local data cache
 data/*
 !data/README.md
+!data/inputs/
 
 # Large raster and array files
 *.tif
