@@ -341,3 +341,94 @@ def predict_fusion(bm, fm, night: dict, fine_names: list[str], block_cols: list[
     mc_corr = mc + bm.predict(t[block_cols].fillna(-999).values).reshape(mc.shape)
     return np.where(night["land"], predict_night(fm, night["layers"], fine_names, mc_corr, night["land"],
                                                  smooth=smooth), np.nan)
+
+
+# --------------------------------------------------------------------------
+# Final map: the fusion averaged with the typical pattern of past ECOSTRESS nights
+# --------------------------------------------------------------------------
+
+SUMMER_MONTHS = (6, 7, 8, 9)
+
+
+def moving_centre(a: np.ndarray, size: int = 15) -> np.ndarray:
+    """Subtract a moving-window mean (about 1 km), which leaves no 980 m block pattern."""
+    from scipy import ndimage
+
+    ok = np.isfinite(a)
+    s = ndimage.uniform_filter(np.where(ok, a, 0.0), size)
+    w = ndimage.uniform_filter(ok.astype("float64"), size)
+    return np.where(ok, a - s / np.maximum(w, 1e-9), np.nan)
+
+
+class PastNights:
+    """Typical (median) night pattern of a set of ECOSTRESS nights, as deviation from the city mean.
+
+    Every night's offset is fitted against that pattern, so partly cloudy nights do not shift it;
+    the median keeps a bad scan line on one night out of the pattern. Summer (Jun-Sep) and the other months have their own pattern; pixels seen on fewer
+    than `min_nights` nights of a season take the all-year pattern.
+    """
+
+    def __init__(self, eco: np.ndarray, months, min_nights: int = 5, iters: int = 4):
+        import warnings
+
+        self.summer = np.isin(np.asarray(months), SUMMER_MONTHS)
+        self.min_nights = min_nights
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            d = eco.astype("float32") - np.nanmean(eco, axis=(1, 2), keepdims=True)
+            for _ in range(iters):
+                d = d - np.nanmedian(d - np.nanmedian(d, axis=0), axis=(1, 2), keepdims=True)
+            self.dev = d - np.nanmean(np.nanmedian(d, axis=0))
+
+    def _typical(self, use):
+        import warnings
+
+        count = np.isfinite(self.dev[use]).sum(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            return np.where(count >= self.min_nights, np.nanmedian(self.dev[use], axis=0), np.nan)
+
+    def pattern(self, month: int) -> np.ndarray:
+        season = self._typical(self.summer == (month in SUMMER_MONTHS))
+        return np.where(np.isfinite(season), season, self._typical(np.ones(len(self.summer), bool)))
+
+
+def fit_final(nights: list[dict], fine_names: list[str], block_cols: list[str], seed: int = 0) -> dict:
+    """Train the two-step fusion and store the past-night patterns next to it."""
+    bm, fm = fit_fusion(nights, fine_names, block_cols, seed=seed)
+    past = PastNights(np.stack([n["eco"] for n in nights]), [pd.Timestamp(n["local"]).month for n in nights])
+    return {"block": bm, "fine": fm, "fine_names": fine_names, "block_cols": block_cols,
+            "past_summer": past.pattern(7).astype("float32"), "past_other": past.pattern(1).astype("float32"),
+            "trained_on": [n["key"] for n in nights]}
+
+
+def blend_with_past(fused: np.ndarray, past: np.ndarray, weight: float = 0.5) -> np.ndarray:
+    """Weighted mean of the night's fusion and the past-night pattern shifted to the night's level.
+
+    Where the past pattern is missing the fusion is kept; where the fusion is missing (MODIS cloud)
+    the result stays missing.
+    """
+    both = np.isfinite(fused) & np.isfinite(past)
+    if not both.any():
+        return fused
+    shifted = past + (fused[both].mean() - past[both].mean())
+    return np.where(both, (1 - weight) * fused + weight * shifted, fused)
+
+
+def predict_final(model: dict, night: dict, weight: float = 0.5, smooth: float = 4.0,
+                  final_blur: float = 2.0) -> np.ndarray:
+    """70 m night LST (degrees C); NaN where MODIS saw nothing.
+
+    Equal weights (0.5) are a fixed choice, not tuned; 0.3-0.7 give nearly the same error.
+    """
+    mc, land = np.asarray(night["modis_coarse"]), night["land"]
+    t = block_table(night)
+    mc_corr = mc + model["block"].predict(t[model["block_cols"]].fillna(-999).values).reshape(mc.shape)
+    X, _ = design_matrix(night["layers"], model["fine_names"])
+    ok = np.all(np.isfinite(X), axis=1) & land.ravel() & upsample(np.isfinite(mc)).ravel()
+    raw = np.full(X.shape[0], np.nan)
+    if ok.any():
+        raw[ok] = model["fine"].predict(X[ok])
+    fused = smooth_upsample(mc_corr, sigma=smooth, final_blur=final_blur) + moving_centre(raw.reshape(land.shape))
+    summer = pd.Timestamp(night["local"]).month in SUMMER_MONTHS
+    return blend_with_past(fused, model["past_summer" if summer else "past_other"], weight)

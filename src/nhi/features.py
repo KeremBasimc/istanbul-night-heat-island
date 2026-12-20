@@ -113,11 +113,13 @@ def ghsl_building_height(fine, folder="data/ghsl", tile: str = GHSL_TILE) -> np.
     import rioxarray
     from rasterio.enums import Resampling
 
+    from .data import with_retry
+
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     zpath = folder / f"ghsl_height_{tile}.zip"
     if not zpath.exists():
-        urllib.request.urlretrieve(GHSL_HEIGHT_URL.format(tile=tile), zpath)
+        with_retry(urllib.request.urlretrieve, GHSL_HEIGHT_URL.format(tile=tile), zpath)
     tifs = list(folder.glob(f"*{tile}.tif"))
     if not tifs:
         with zipfile.ZipFile(zpath) as z:

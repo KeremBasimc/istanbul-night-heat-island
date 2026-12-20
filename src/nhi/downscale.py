@@ -44,12 +44,14 @@ def _fill_nan_blocks(coarse: np.ndarray) -> np.ndarray:
 
 
 def smooth_upsample(coarse: np.ndarray, factor: int = FACTOR, sigma: float = 4.0,
-                    iters: int = 40) -> np.ndarray:
+                    iters: int = 40, final_blur: float = 0.0) -> np.ndarray:
     """Mass-preserving (pycnophylactic) upsampling (Tobler 1979).
 
     Returns a smooth fine surface whose mean over every valid coarse pixel equals
     that pixel's value, so it removes the block edges of `upsample` without
     changing any block mean. `sigma` is the Gaussian width in fine pixels.
+    Every iteration ends with a block-wise correction, which leaves faint edges;
+    `final_blur` > 0 smooths them once more (2 pixels move block means by about 0.03 degrees C).
     """
     from scipy import ndimage
 
@@ -59,7 +61,7 @@ def smooth_upsample(coarse: np.ndarray, factor: int = FACTOR, sigma: float = 4.0
     for _ in range(iters):
         fine = ndimage.gaussian_filter(fine, sigma, mode="nearest")
         fine = fine + upsample(np.where(valid, cf - block_mean(fine, factor), 0.0), factor)
-    return fine
+    return ndimage.gaussian_filter(fine, final_blur, mode="nearest") if final_blur > 0 else fine
 
 
 def fractional_cover(ndvi: np.ndarray, ndvi_min: float, ndvi_max: float) -> np.ndarray:

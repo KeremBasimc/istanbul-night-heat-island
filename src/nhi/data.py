@@ -191,12 +191,23 @@ def load_ecostress_lst(lst_path: Path, bbox=AOI_BBOX):
     return (da - 273.15).rename("lst_c")
 
 
-def ecostress_on_grid(lst_path: Path, cloud_path: Path, water_path: Path, geobox):
-    """Cloud- and water-masked ECOSTRESS LST (degrees C) resampled onto `geobox`."""
+def ecostress_paths(lst_url: str, cloud_url: str, water_url: str, folder: Path) -> list[Path]:
+    """Download LST, cloud, water and QC of one granule (the QC layer sits next to the LST file)."""
+    return download([lst_url, cloud_url, water_url, lst_url.replace("_LST.tif", "_QC.tif")], folder)
+
+
+def ecostress_on_grid(lst_path: Path, cloud_path: Path, water_path: Path, qc_path: Path, geobox):
+    """Cloud- and water-masked ECOSTRESS LST (degrees C) resampled onto `geobox`.
+
+    Only pixels of best quality (QC bits 0-1 = 00) are kept. The others are mostly gap-filled
+    scan stripes; on 7-8 July 2024 they are up to 20 degrees C too warm.
+    """
     from rasterio.enums import Resampling
 
     lst = _open(lst_path)
     bad = (~np.isfinite(lst)) | (lst <= 0) | (_open(cloud_path) != 0) | (_open(water_path) != 0)
+    qc = _open(qc_path)
+    bad = bad | ((qc.where(np.isfinite(qc), 3).astype("uint16") & 3) != 0)
     lst = (lst.where(~bad) - 273.15).astype("float32").rio.write_nodata(np.nan)
     out = lst.rio.reproject(geobox.crs.to_wkt(), shape=geobox.shape.yx,
                             transform=geobox.transform, resampling=Resampling.average)
@@ -276,6 +287,11 @@ def _modis_from_earthdata(night_date: dt.date, platform: str, geobox, folder: Pa
     return read_modis_hdf(Path(files[0]), geobox)
 
 
+def _modis_item_day(item) -> dt.date:
+    """Data day of a MODIS daily item, read from its id (MYD11A1.AYYYYDDD.h20v04...)."""
+    return dt.datetime.strptime(item.id.split(".")[1], "A%Y%j").date()
+
+
 def load_modis_night_passes(night_date: dt.date, geobox, bbox=AOI_BBOX, hdf_folder=None) -> dict:
     """Terra and Aqua night LST for the night that starts on `night_date`.
 
@@ -293,7 +309,9 @@ def load_modis_night_passes(night_date: dt.date, geobox, bbox=AOI_BBOX, hdf_fold
     lon_center = (bbox[0] + bbox[2]) / 2
     out = {}
     for platform in MODIS_PLATFORMS:
-        its = [it for it in items if _modis_platform(it) == platform]
+        # Some Aqua files end after midnight UTC, so the search for a day can also return
+        # the file of the day before: keep only the file of the requested day.
+        its = [it for it in items if _modis_platform(it) == platform and _modis_item_day(it) == night_date]
         if its:
             ds = with_retry(lambda: odc.stac.load(its, bands=["LST_Night_1km", "Night_view_time"],
                                                   geobox=geobox, groupby="solar_day",
@@ -323,6 +341,20 @@ def load_modis_night_passes(night_date: dt.date, geobox, bbox=AOI_BBOX, hdf_fold
     return out
 
 
+def modis_view_angle(night_date: dt.date, platform: str, geobox, bbox=AOI_BBOX) -> float:
+    """Median view angle (degrees from straight down) of one MODIS night pass; NaN if not in the catalogue."""
+    import odc.stac
+
+    items = [it for it in _stac_client().search(collections=[MODIS_COLLECTION], bbox=bbox,
+                                                datetime=f"{night_date}T00:00:00Z/{night_date}T23:59:59Z").items()
+             if _modis_platform(it) == platform and _modis_item_day(it) == night_date]
+    if not items:
+        return float("nan")
+    angle = odc.stac.load(items, bands=["Night_view_angl"], geobox=geobox, groupby="solar_day", resampling="nearest")
+    angle = angle["Night_view_angl"].isel(time=0).values.astype("float32")
+    return float(np.median(np.abs(angle[angle < 255] - 65))) if (angle < 255).any() else float("nan")
+
+
 def hours_apart(h1: float, h2: float) -> float:
     """Absolute difference between two clock hours, across midnight."""
     d = (h1 - h2) % 24
@@ -332,13 +364,13 @@ def hours_apart(h1: float, h2: float) -> float:
 def closest_modis_pass(passes: dict, eco_local: pd.Timestamp, min_valid: float = 0.2):
     """Pick the MODIS pass closest in time to the ECOSTRESS acquisition.
 
-    Passes with fewer than `min_valid` valid pixels are skipped when possible.
-    Returns (platform, pass dict, gap in hours) or None.
+    Passes with fewer than `min_valid` valid pixels are skipped.
+    Returns (platform, pass dict, gap in hours), or None if no pass is usable.
     """
-    if not passes:
+    usable = {k: v for k, v in passes.items() if v["valid_frac"] >= min_valid}
+    if not usable:
         return None
     eco_h = eco_local.hour + eco_local.minute / 60
-    usable = {k: v for k, v in passes.items() if v["valid_frac"] >= min_valid} or passes
     platform = min(usable, key=lambda k: hours_apart(usable[k]["clock_h"], eco_h))
     return platform, usable[platform], hours_apart(usable[platform]["clock_h"], eco_h)
 
