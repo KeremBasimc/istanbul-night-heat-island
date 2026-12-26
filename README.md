@@ -126,7 +126,9 @@ docs/        project documents
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KeremBasimc/istanbul-night-heat-island/blob/main/notebooks/04_demo.ipynb)
 
-`notebooks/04_demo.ipynb` downloads the trained final method (release `final-v1`), fetches a MODIS night from Planetary Computer, makes the 70 m map in about ten seconds and lists the hottest neighbourhoods. It shows one night with ECOSTRESS for comparison (26 July 2021, not used in training) and one heat-wave night without it (3 August 2021). No account is needed.
+`notebooks/04_demo.ipynb` downloads the trained final method (release `final-v1`), fetches a MODIS night from Planetary Computer, makes the 70 m map in about ten seconds and lists the hottest neighbourhoods. It shows one night with ECOSTRESS for comparison (26 July 2021, not used in training) and one heat-wave night without it (3 August 2021). No NASA or Microsoft account is needed; running it in Colab needs a Google account.
+
+![Demo: heat-wave night](figures/04_demo_heatwave_night.png)
 
 ## Getting started (Google Colab)
 
