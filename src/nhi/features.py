@@ -118,8 +118,21 @@ def ghsl_building_height(fine, folder="data/ghsl", tile: str = GHSL_TILE) -> np.
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     zpath = folder / f"ghsl_height_{tile}.zip"
-    if not zpath.exists():
-        with_retry(urllib.request.urlretrieve, GHSL_HEIGHT_URL.format(tile=tile), zpath)
+
+    def fetch():
+        urllib.request.urlretrieve(GHSL_HEIGHT_URL.format(tile=tile), zpath)
+        if not zipfile.is_zipfile(zpath):       # the server sometimes answers with an error page
+            raise OSError("the GHSL server did not send a zip file")
+
+    if not (zpath.exists() and zipfile.is_zipfile(zpath)):
+        try:
+            with_retry(fetch, tries=2, wait_s=5)
+        except OSError as err:                  # server down: use the copy of this layer kept in the repository
+            saved = np.load(Path(__file__).resolve().parents[2] / "data" / "inputs" / "building_height_70m.npz")
+            if saved["bldg_height"].shape != tuple(fine.shape.yx):
+                raise
+            print(f"GHSL download failed ({err}); using data/inputs/building_height_70m.npz")
+            return saved["bldg_height"]
     tifs = list(folder.glob(f"*{tile}.tif"))
     if not tifs:
         with zipfile.ZipFile(zpath) as z:

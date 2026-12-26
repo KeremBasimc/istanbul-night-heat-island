@@ -117,7 +117,7 @@ These are surface temperatures, not air temperatures. Day and night hot spots, g
 ```
 notebooks/   Colab notebooks, numbered in run order
 src/nhi/     reusable Python code
-data/        local cache, not tracked by git, except data/inputs/ (neighbourhoods, parks, heat-wave days, stations)
+data/        local cache, not tracked by git, except data/inputs/ (neighbourhoods, parks, heat-wave days, stations, building height)
 figures/     figures for slides and the paper
 docs/        project documents
 ```
@@ -126,7 +126,7 @@ docs/        project documents
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/KeremBasimc/istanbul-night-heat-island/blob/main/notebooks/04_demo.ipynb)
 
-`notebooks/04_demo.ipynb` downloads the trained interim fusion (release `demo-v1`), fetches one night of MODIS from Planetary Computer and makes the 70 m map in about a minute. No account is needed.
+`notebooks/04_demo.ipynb` downloads the trained final method (release `final-v1`), fetches a MODIS night from Planetary Computer, makes the 70 m map in about ten seconds and lists the hottest neighbourhoods. It shows one night with ECOSTRESS for comparison (26 July 2021, not used in training) and one heat-wave night without it (3 August 2021). No account is needed.
 
 ## Getting started (Google Colab)
 

@@ -8,7 +8,7 @@ Every dataset used in the project, with its source, access route and licence. Fi
 | ECOSTRESS LST | NASA JPL, ECO_L2T_LSTE v002 | NASA Earthdata (LP DAAC), `earthaccess` | NASA open data, no restrictions on reuse | 2026-11-14 | Fine target and independent reference |
 | Sentinel-2 L2A | ESA Copernicus | Planetary Computer, `sentinel-2-l2a` | Copernicus free and open data licence | 2026-11-14 | Surface predictors (NDVI, built-up indices) |
 | ESA WorldCover | ESA, WorldCover 10 m 2021 v200 | Planetary Computer, `esa-worldcover` | CC BY 4.0 | 2026-11-14 | Land-cover fractions (trees, grass, built) |
-| GHSL building height | European Commission JRC, GHS-BUILT-H R2023A, average net building height 2018, 100 m (tile R5_C21) | JRC GHSL FTP, downloaded by `nhi.features.ghsl_building_height` | CC BY 4.0 | 2026-11-21 | Building height (night heat storage, street canyons) |
+| GHSL building height | European Commission JRC, GHS-BUILT-H R2023A, average net building height 2018, 100 m (tile R5_C21) | JRC GHSL FTP, downloaded by `nhi.features.ghsl_building_height`; a copy on our 70 m grid is in `data/inputs/building_height_70m.npz` for when the server is down | CC BY 4.0 | 2026-11-21 | Building height (night heat storage, street canyons) |
 | Copernicus DEM GLO-30 | ESA Copernicus | Planetary Computer, `cop-dem-glo-30` | Copernicus DEM licence | 2026-11-14 | Elevation |
 | Landsat 8/9 surface temperature | USGS, Collection 2 Level-2 | Planetary Computer, `landsat-c2-l2` | Public domain (USGS) | 2026-11-14 | Daytime heat-storage predictor |
 | Sea mask | Derived from ESA WorldCover (largest connected water body) | computed in `nhi.features.distance_to_sea` | CC BY 4.0 | 2026-11-14 | Distance to the sea and the Bosphorus |
